@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Odštevalnik · Piščalka</title>
+  <link rel="stylesheet" href="/fonts/selfhosted.css">
+  <style>
+    :root {
+      --color: #fffef3;
+      --accent: #ee3d26;
+      --bg: transparent;
+      /* Everything scales with the browser source size set in Streamlabs. */
+      --u: min(13vw, 36vh);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--color);
+      font-family: 'Archivo', system-ui, sans-serif;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .shadow { text-shadow: 0 0.04em 0.12em rgba(20, 27, 45, 0.55); }
+    .title {
+      font-size: calc(var(--u) * 0.3);
+      font-weight: 800;
+      font-stretch: 110%;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      line-height: 1.1;
+      margin-bottom: calc(var(--u) * 0.12);
+      max-width: 94vw;
+    }
+    .title:empty { display: none; }
+    .clock {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      font-size: var(--u);
+      line-height: 1;
+    }
+    .unit { display: flex; flex-direction: column; align-items: center; }
+    .num {
+      font-weight: 800;
+      font-stretch: 100%;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      min-width: 1.25em;
+    }
+    .label {
+      font-size: 0.2em;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-top: 0.1em;
+      opacity: 0.85;
+    }
+    .sep {
+      font-weight: 800;
+      color: var(--accent);
+      padding: 0 0.08em;
+      transform: translateY(-0.04em);
+    }
+    .done {
+      display: none;
+      font-size: calc(var(--u) * 1.1);
+      font-weight: 900;
+      font-stretch: 112%;
+      text-transform: uppercase;
+      letter-spacing: -0.01em;
+      line-height: 1;
+      color: var(--accent);
+      text-shadow: 0 0.04em 0.12em rgba(20, 27, 45, 0.55);
+    }
+    body.finished .clock { display: none; }
+    body.finished .done { display: block; }
+    body.finished .title { margin-bottom: calc(var(--u) * 0.08); }
+    body.nodays .unit.days, body.nodays .sep.days { display: none; }
+    body.nolabels .label { display: none; }
+  </style>
+</head>
+<body>
+  <div class="title shadow" id="title"></div>
+
+  <div class="clock shadow" id="clock" aria-live="off">
+    <div class="unit days"><span class="num" id="d">00</span><span class="label">dni</span></div>
+    <span class="sep days">:</span>
+    <div class="unit"><span class="num" id="h">00</span><span class="label">ur</span></div>
+    <span class="sep">:</span>
+    <div class="unit"><span class="num" id="m">00</span><span class="label">min</span></div>
+    <span class="sep">:</span>
+    <div class="unit"><span class="num" id="s">00</span><span class="label">sek</span></div>
+  </div>
+
+  <div class="done" id="done"></div>
+
+  <script>
+    // Parameters (all optional except `to`):
+    //   to      target moment, ISO 8601, e.g. 2026-12-31T20:00:00+01:00
+    //           (without an offset it is read in the viewer's local time)
+    //   title   text above the counter
+    //   done    text shown when the counter reaches zero (default "Gremo!")
+    //   color   text colour, hex without #  (default fffef3)
+    //   accent  colour of the separators and the done text (default ee3d26)
+    //   bg      background colour, hex without # (default transparent)
+    //   days    "auto" (default, only while >= 1 day left), "show" or "hide"
+    //   labels  "0" hides the dni/ur/min/sek labels
+    //   hide    "1" hides the whole widget once the counter is done
+    var q = new URLSearchParams(location.search);
+    var root = document.documentElement;
+
+    function hex(value) {
+      return /^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value || '') ? '#' + value : null;
+    }
+    if (hex(q.get('color')))  root.style.setProperty('--color', hex(q.get('color')));
+    if (hex(q.get('accent'))) root.style.setProperty('--accent', hex(q.get('accent')));
+    if (hex(q.get('bg')))     root.style.setProperty('--bg', hex(q.get('bg')));
+    if (q.get('labels') === '0') document.body.classList.add('nolabels');
+
+    var title = q.get('title') || '';
+    document.getElementById('title').textContent = title;
+    document.getElementById('done').textContent = q.get('done') || 'Gremo!';
+    if (title) document.title = title + ' · Piščalka';
+
+    var target = q.get('to') ? new Date(q.get('to')).getTime() : NaN;
+    if (isNaN(target)) {
+      // No (valid) target: show a hint instead of a silent zero counter.
+      document.getElementById('title').textContent = 'Manjka ?to=datum';
+      target = Date.now();
+    }
+
+    var els = {
+      d: document.getElementById('d'),
+      h: document.getElementById('h'),
+      m: document.getElementById('m'),
+      s: document.getElementById('s')
+    };
+    var daysMode = q.get('days') || 'auto';
+    var finished = false;
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function tick() {
+      var left = Math.max(0, Math.ceil((target - Date.now()) / 1000));
+      if (left === 0 && !finished) {
+        finished = true;
+        document.body.classList.add('finished');
+        if (q.get('hide') === '1') document.body.style.visibility = 'hidden';
+      }
+      var days = Math.floor(left / 86400);
+      var showDays = daysMode === 'show' || (daysMode === 'auto' && days > 0);
+      document.body.classList.toggle('nodays', !showDays);
+      // Without a days column the hours carry the whole remainder.
+      var hours = showDays ? Math.floor((left % 86400) / 3600) : Math.floor(left / 3600);
+      els.d.textContent = pad(days);
+      els.h.textContent = pad(hours);
+      els.m.textContent = pad(Math.floor((left % 3600) / 60));
+      els.s.textContent = pad(left % 60);
+    }
+
+    tick();
+    setInterval(tick, 250);
+  </script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Odštevalnik: nastavitve · Piščalka</title>
+  <link rel="stylesheet" href="/fonts/selfhosted.css">
+  <style>
+    :root {
+      --ground: #dbe3ef;
+      --paper: #fffef3;
+      --ink: #141b2d;
+      --ink-soft: #3c4560;
+      --red: #ee3d26;
+      --red-text: #b8301c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: 'Archivo', system-ui, sans-serif;
+      line-height: 1.45;
+    }
+    main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 4px; }
+    .lead { color: var(--ink-soft); margin: 0 0 24px; }
+    .card {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 4px; }
+    input[type=text], input[type=datetime-local], select {
+      width: 100%;
+      font: inherit;
+      padding: 9px 10px;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+    }
+    input[type=color] { width: 100%; height: 40px; border: 2px solid var(--ink); border-radius: 8px; padding: 2px; background: #fff; }
+    .check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+    .check input { width: 18px; height: 18px; accent-color: var(--red); }
+    .preview {
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      overflow: hidden;
+      /* Checkerboard so the transparent background is obvious. */
+      background:
+        repeating-conic-gradient(#2a3350 0% 25%, #1c2339 0% 50%) 0 0 / 28px 28px;
+      margin-bottom: 20px;
+    }
+    .preview iframe { display: block; width: 100%; height: 220px; border: 0; }
+    .linkrow { display: flex; gap: 8px; }
+    .linkrow input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
+    button {
+      font: inherit; font-weight: 800;
+      background: var(--red); color: #fff;
+      border: 2px solid var(--ink); border-radius: 8px;
+      padding: 9px 18px; cursor: pointer;
+    }
+    button:active { transform: translateY(1px); }
+    ol { margin: 0; padding-left: 1.2em; }
+    li { margin-bottom: 6px; }
+    code { background: rgba(20, 27, 45, 0.08); padding: 1px 5px; border-radius: 4px; }
+    .hint { color: var(--ink-soft); font-size: 0.85rem; margin-top: 8px; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Odštevalnik za stream</h1>
+  <p class="lead">Nastavi datum in besedilo, kopiraj link in ga prilepi v Streamlabs kot Browser Source.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div class="full">
+        <label for="to">Do kdaj odštevamo (ura po slovenskem času)</label>
+        <input type="datetime-local" id="to">
+      </div>
+      <div class="full">
+        <label for="title">Naslov nad števcem (neobvezno)</label>
+        <input type="text" id="title" placeholder="npr. Stream se začne čez">
+      </div>
+      <div class="full">
+        <label for="done">Besedilo, ko števec doteče</label>
+        <input type="text" id="done" value="Gremo!">
+      </div>
+      <div>
+        <label for="color">Barva besedila</label>
+        <input type="color" id="color" value="#fffef3">
+      </div>
+      <div>
+        <label for="accent">Barva dvopičij in končnega besedila</label>
+        <input type="color" id="accent" value="#ee3d26">
+      </div>
+      <div>
+        <label for="days">Dnevi</label>
+        <select id="days">
+          <option value="auto">Samo, ko je do konca več kot dan</option>
+          <option value="show">Vedno pokaži</option>
+          <option value="hide">Nikoli ne pokaži</option>
+        </select>
+      </div>
+      <div style="align-self:end">
+        <label class="check"><input type="checkbox" id="labels" checked> Pokaži oznake (dni, ur, min, sek)</label>
+        <label class="check" style="margin-top:8px"><input type="checkbox" id="hide"> Skrij števec, ko doteče</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="preview"><iframe id="frame" title="Predogled"></iframe></div>
+
+  <div class="card">
+    <label for="link">Link za Streamlabs</label>
+    <div class="linkrow">
+      <input type="text" id="link" readonly>
+      <button type="button" id="copy">Kopiraj</button>
+    </div>
+    <p class="hint">Ozadje je prosojno, zato se na predogledu vidi šahovnica.</p>
+  </div>
+
+  <div class="card">
+    <strong>Kako v Streamlabs</strong>
+    <ol style="margin-top:8px">
+      <li>V sceni klikni <code>+</code> pri Sources in izberi <code>Browser Source</code>.</li>
+      <li>V polje <code>URL</code> prilepi kopirani link.</li>
+      <li>Nastavi velikost, npr. <code>Width 900</code> in <code>Height 220</code>. Števec se sam prilagodi velikosti.</li>
+      <li>Potrdi in števec premakni, kamor želiš. Ob spremembi datuma samo zamenjaj link.</li>
+    </ol>
+  </div>
+</main>
+
+<script>
+  var TZ = 'Europe/Ljubljana';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Offset of Europe/Ljubljana from UTC (in minutes) at the given wall-clock time.
+  function offsetMinutes(local) {
+    var m = local.match(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);
+    var asUtc = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+    // Guess that the wall clock is UTC, see what Ljubljana shows, take the difference.
+    var parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: TZ, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    }).formatToParts(new Date(asUtc)).reduce(function (o, p) { o[p.type] = p.value; return o; }, {});
+    var shown = Date.UTC(+parts.year, parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+    var off = (shown - asUtc) / 60000;
+    // Re-evaluate at the corrected instant so dates near a DST change come out right.
+    var corrected = new Date(asUtc - off * 60000);
+    var parts2 = new Intl.DateTimeFormat('en-GB', {
+      timeZone: TZ, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    }).formatToParts(corrected).reduce(function (o, p) { o[p.type] = p.value; return o; }, {});
+    return (Date.UTC(+parts2.year, parts2.month - 1, +parts2.day, +parts2.hour, +parts2.minute) - corrected.getTime()) / 60000;
+  }
+
+  function isoWithOffset(local) {
+    var off = offsetMinutes(local);
+    var sign = off < 0 ? '-' : '+';
+    var abs = Math.abs(off);
+    var hh = String(Math.floor(abs / 60)).padStart(2, '0');
+    var mm = String(abs % 60).padStart(2, '0');
+    return local + ':00' + sign + hh + ':' + mm;
+  }
+
+  function bare(color) { return color.replace('#', ''); }
+
+  function build() {
+    var p = new URLSearchParams();
+    if ($('to').value) p.set('to', isoWithOffset($('to').value));
+    if ($('title').value.trim()) p.set('title', $('title').value.trim());
+    if ($('done').value.trim() && $('done').value.trim() !== 'Gremo!') p.set('done', $('done').value.trim());
+    if ($('color').value !== '#fffef3') p.set('color', bare($('color').value));
+    if ($('accent').value !== '#ee3d26') p.set('accent', bare($('accent').value));
+    if ($('days').value !== 'auto') p.set('days', $('days').value);
+    if (!$('labels').checked) p.set('labels', '0');
+    if ($('hide').checked) p.set('hide', '1');
+    var qs = p.toString();
+    var url = new URL('../', location.href).href + (qs ? '?' + qs : '');
+    $('link').value = url;
+    $('frame').src = url;
+  }
+
+  // Start with the next full hour so the preview shows a running counter right away.
+  (function init() {
+    var d = new Date(Date.now() + 3600 * 1000);
+    d.setMinutes(0, 0, 0);
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    $('to').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  })();
+
+  document.querySelectorAll('input, select').forEach(function (el) {
+    el.addEventListener('input', build);
+    el.addEventListener('change', build);
+  });
+
+  $('copy').addEventListener('click', function () {
+    $('link').select();
+    var done = function () { $('copy').textContent = 'Kopirano!'; setTimeout(function () { $('copy').textContent = 'Kopiraj'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText($('link').value).then(done, function () { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  });
+
+  build();
+</script>
+</body>
+</html>
