@@ -131,6 +131,8 @@
     //            (kind is "superchat" or "sticker"; amount is shown as written)
     //   mute=1   no sound
     //   bg       background colour, hex without # (default transparent)
+    //   kanal    key from the settings page; with it the page also shows alerts
+    //            sent from another browser or device (see RELAY below)
     //
     // From code: window.alertBox.show({ kind, name, amount, currency, message }).
     // The settings page (/alert/nastavitve/) sends test alerts over a
@@ -251,8 +253,23 @@
       setTimeout(start, 4000);
     }
 
+    // The same alert can arrive twice (BroadcastChannel and relay), so alerts
+    // that carry an id are shown only once.
+    var shown = {};
+
     function show(ev) {
-      queue.push(ev || {});
+      ev = ev || {};
+      if (ev.id) {
+        if (shown[ev.id]) return;
+        shown[ev.id] = true;
+      }
+      queue.push({
+        kind: Object.prototype.hasOwnProperty.call(ALERTS, ev.kind) ? ev.kind : 'superchat',
+        name: String(ev.name || '').slice(0, 60),
+        amount: typeof ev.amount === 'number' ? ev.amount : String(ev.amount == null ? '' : ev.amount).slice(0, 20),
+        currency: /^[A-Z]{3}$/.test(ev.currency || '') ? ev.currency : 'EUR',
+        message: String(ev.message || '').slice(0, 200)
+      });
       next();
     }
 
@@ -260,6 +277,23 @@
     if (window.BroadcastChannel) {
       new BroadcastChannel('piscalka-alert').onmessage = function (e) {
         if (e.data && e.data.type === 'alert') show(e.data);
+      };
+    }
+
+    // The site is static, so a browser source in Streamlabs cannot hear the
+    // settings page directly. With ?kanal=<key> both sides meet on a topic of
+    // the public ntfy.sh relay; whoever knows the key can trigger alerts.
+    var RELAY = 'https://ntfy.sh/piscalka-alert-';
+    var key = q.get('kanal') || '';
+    if (/^[0-9a-f]{32}$/.test(key) && window.EventSource) {
+      new EventSource(RELAY + key + '/sse').onmessage = function (e) {
+        try {
+          var note = JSON.parse(e.data);
+          // Skip anything replayed from before this page was opened.
+          if (Math.abs(Date.now() / 1000 - note.time) > 600) return;
+          var alert = JSON.parse(note.message);
+          if (alert && alert.type === 'alert') show(alert);
+        } catch (err) { /* not an alert */ }
       };
     }
 

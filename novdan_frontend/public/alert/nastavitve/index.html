@@ -56,7 +56,8 @@
       margin-bottom: 20px;
     }
     .preview iframe { display: block; width: 100%; height: 450px; border: 0; }
-    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+    .status { font-size: 0.85rem; font-weight: 600; color: var(--ink-soft); }
     .linkrow { display: flex; gap: 8px; }
     .linkrow input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
     button {
@@ -104,8 +105,9 @@
     <div class="buttons">
       <button type="button" id="fire">Sproži testno opozorilo</button>
       <button type="button" id="random" class="plain">Naključno opozorilo</button>
+      <span class="status" id="status" role="status"></span>
     </div>
-    <p class="hint">Gumb sproži opozorilo v predogledu spodaj in v vseh zavihkih tega brskalnika, kjer je odprta stran z opozorili. Do Streamlabsa ne seže. Za postavljanje scene tam uporabi testni link.</p>
+    <p class="hint">Gumb sproži opozorilo v predogledu spodaj in povsod, kjer je odprt spodnji link, tudi v Streamlabsu. Do tja potuje prek javne storitve ntfy.sh, zato ga lahko sproži vsak, ki pozna ključ v linku.</p>
   </div>
 
   <div class="preview"><iframe id="frame" title="Predogled"></iframe></div>
@@ -118,7 +120,7 @@
     </div>
     <label class="check" style="margin-top:12px"><input type="checkbox" id="test"> Testni link (sam vrti vzorčna opozorila)</label>
     <label class="check" style="margin-top:8px"><input type="checkbox" id="mute"> Brez zvoka</label>
-    <p class="hint">Ozadje je prosojno, zato se na predogledu vidi šahovnica. Pred prenosom v živo zamenjaj testni link z navadnim.</p>
+    <p class="hint">Ozadje je prosojno, zato se na predogledu vidi šahovnica. Pred prenosom v živo zamenjaj testni link z navadnim. Ključ v linku je shranjen tudi v naslovu te strani: če jo odpreš na drugi napravi z istim naslovom, gumb proži ista opozorila.</p>
   </div>
 
   <div class="card">
@@ -144,10 +146,37 @@
     { kind: 'sticker', name: 'Amorfna Gmota', amount: 50 }
   ];
 
+  // The key names a topic on the public ntfy.sh relay, where this page and the
+  // alert page meet. It lives in this page's address (after #) and in local
+  // storage, so the same address on another device triggers the same alerts.
+  var RELAY = 'https://ntfy.sh/piscalka-alert-';
+  var key = location.hash.slice(1);
+  if (!/^[0-9a-f]{32}$/.test(key)) key = localStorage.getItem('piscalka-alert-key') || '';
+  if (!/^[0-9a-f]{32}$/.test(key)) {
+    key = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) {
+      return b.toString(16).padStart(2, '0');
+    }).join('');
+  }
+  localStorage.setItem('piscalka-alert-key', key);
+  history.replaceState(null, '', '#' + key);
+
+  function status(text) {
+    $('status').textContent = text;
+    clearTimeout(status.timer);
+    status.timer = setTimeout(function () { $('status').textContent = ''; }, 4000);
+  }
+
   function send(alert) {
     alert.type = 'alert';
     alert.currency = 'EUR';
+    alert.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     if (channel) channel.postMessage(alert);
+    // cache=no: the relay passes the alert on without storing it.
+    fetch(RELAY + key + '?cache=no', { method: 'POST', body: JSON.stringify(alert) }).then(function (r) {
+      status(r.ok ? 'Poslano.' : 'Posrednik je zavrnil opozorilo (' + r.status + ').');
+    }, function () {
+      status('Posrednik ni dosegljiv; opozorilo je šlo samo v ta brskalnik.');
+    });
   }
 
   $('fire').addEventListener('click', function () {
@@ -166,6 +195,7 @@
 
   function build() {
     var p = new URLSearchParams();
+    p.set('kanal', key);
     if ($('test').checked) p.set('test', '1');
     if ($('mute').checked) p.set('mute', '1');
     var qs = p.toString();
