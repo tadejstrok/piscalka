@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Opozorila · Piščalka</title>
+  <link rel="stylesheet" href="/fonts/selfhosted.css">
+  <style>
+    /* Rebuild of the Streamlabs Alert Box ("image above text" layout). Sizes are
+       in px on purpose, so the widget looks the same as the original when the
+       browser source keeps the same dimensions. */
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg, transparent);
+    }
+    #alert-box {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+    #wrap {
+      display: table;
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    #alert-image-wrap, #alert-text-wrap { display: table-row; }
+    #alert-image {
+      display: table-cell;
+      height: 100%;
+      background-position: center bottom;
+      background-repeat: no-repeat;
+      background-size: contain;
+      transform: scale(var(--image-scale, 1));
+      transform-origin: center center;
+    }
+    #alert-text {
+      display: table-cell;
+      padding: 20px;
+      text-align: center;
+      text-shadow: 0 0 1px #000, 0 0 2px #000, 0 0 3px #000, 0 0 4px #000, 0 0 5px #000;
+    }
+    #alert-message .token { position: relative; }
+    #alert-message .word, #alert-message .letter { display: inline-block; }
+    #alert-user-message { overflow-wrap: anywhere; }
+    #alert-user-message:empty { display: none; }
+
+    #alert-box.show { animation: fadeIn 1s both; }
+    #alert-box.hide { animation: fadeOut 1s both; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+
+    .letter.wiggle { animation: wiggle 0.5s infinite; }
+    .letter.tada { animation: tada 2s infinite; }
+    @keyframes wiggle { 50% { transform: rotate(-4deg) scale(1.1); } }
+    @keyframes tada {
+      0% { transform: scale3d(1, 1, 1); }
+      10%, 20% { transform: scale3d(.9, .9, .9) rotate3d(0, 0, 1, -3deg); }
+      30%, 50%, 70%, 90% { transform: scale3d(1.1, 1.1, 1.1) rotate3d(0, 0, 1, 3deg); }
+      40%, 60%, 80% { transform: scale3d(1.1, 1.1, 1.1) rotate3d(0, 0, 1, -3deg); }
+      100% { transform: scale3d(1, 1, 1); }
+    }
+  </style>
+</head>
+<body>
+  <div id="alert-box">
+    <div id="wrap">
+      <div id="alert-image-wrap"><div id="alert-image"></div></div>
+      <div id="alert-text-wrap">
+        <div id="alert-text">
+          <div id="alert-message"></div>
+          <div id="alert-user-message"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Settings copied from the Streamlabs Alert Box this page replaces.
+    // Each image is [file, size]; size 50 means the natural "contain" fit,
+    // other values scale it (size / 50), same as the Streamlabs slider.
+    var IMAGES = '/alert/gif/';
+    var SOUND = 'https://streamlabs.com/sounds/gallery/default.ogg';
+
+    var ALERTS = {
+      // YouTube Super Chat
+      superchat: {
+        template: '{name} je doniral_a {amount}!',
+        font: 'Archivo', weight: 800, size: 38,
+        color: '#FFFFFF', highlight: '#FDEADB',
+        animation: 'wiggle',
+        duration: 7000,
+        volume: 0.29,
+        // Originally "Archivo Black"; Archivo at weight 900 is the same design.
+        message: { font: 'Archivo', weight: 900, size: 34, color: '#FFFFFF' },
+        images: [
+          ['tonin-bomba.gif', 50], ['rock-miro5.gif', 50], ['logar-jan_a.gif', 50],
+          ['zastava-slap.gif', 50], ['jan_a-zastava.gif', 50], ['hojs-triggerd-2.gif', 50],
+          ['janez-jahta.gif', 50], ['jansa-roke-2.gif', 50], ['lisec-mahnic-heart.gif', 50],
+          ['jansa-boom-3.gif', 50]
+        ]
+      },
+      // YouTube Super Sticker
+      sticker: {
+        template: '{name} je doniral_a {amount}!',
+        font: 'Archivo', weight: 900, size: 64,
+        color: '#FDEADB', highlight: '#FFFFFF',
+        animation: 'tada',
+        duration: 7000,
+        volume: 0.28,
+        message: null,
+        images: [
+          ['rock-miro5.gif', 47], ['tonin-bomba.gif', 48], ['logar-jan_a.gif', 45],
+          ['zastava-slap.gif', 51], ['jan_a-zastava.gif', 49], ['hojs-triggerd-2.gif', 53],
+          ['janez-jahta.gif', 48], ['jansa-roke-2.gif', 49], ['lisec-mahnic-heart.gif', 51],
+          ['jansa-boom-3.gif', 49]
+        ]
+      }
+    };
+
+    // URL parameters (all optional):
+    //   test=1   loops sample alerts, for setting up the scene
+    //   name, amount, message, kind   show one alert on load
+    //            (kind is "superchat" or "sticker"; amount is shown as written)
+    //   mute=1   no sound
+    //   bg       background colour, hex without # (default transparent)
+    //
+    // From code: window.alertBox.show({ kind, name, amount, currency, message }).
+    // The settings page (/alert/nastavitve/) sends test alerts over a
+    // BroadcastChannel, which reaches every copy of this page open in the
+    // same browser, but not a browser source in OBS or Streamlabs.
+    var q = new URLSearchParams(location.search);
+    var muted = q.get('mute') === '1';
+    if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q.get('bg') || '')) {
+      document.documentElement.style.setProperty('--bg', '#' + q.get('bg'));
+    }
+
+    var box = document.getElementById('alert-box');
+    var imageEl = document.getElementById('alert-image');
+    var messageEl = document.getElementById('alert-message');
+    var userMessageEl = document.getElementById('alert-user-message');
+    var sound = new Audio(SOUND);
+    sound.preload = 'auto';
+
+    // Warm the cache so an alert never waits for a multi-megabyte GIF.
+    var seen = {};
+    Object.keys(ALERTS).forEach(function (kind) {
+      ALERTS[kind].images.forEach(function (image) {
+        if (!seen[image[0]]) { seen[image[0]] = true; new Image().src = IMAGES + image[0]; }
+      });
+    });
+
+    function formatAmount(ev) {
+      if (typeof ev.amount === 'number') {
+        return new Intl.NumberFormat('sl-SI', {
+          style: 'currency', currency: ev.currency || 'EUR'
+        }).format(ev.amount);
+      }
+      return String(ev.amount == null ? '' : ev.amount);
+    }
+
+    // "{name} je doniral_a {amount}!" -> plain text plus highlighted tokens whose
+    // letters are animated one by one, each a little later than the previous.
+    function renderMessage(cfg, values) {
+      messageEl.textContent = '';
+      cfg.template.split(/(\{\w+\})/).forEach(function (part) {
+        var key = /^\{\w+\}$/.test(part) ? part.slice(1, -1) : null;
+        if (!key || !(key in values)) {
+          messageEl.appendChild(document.createTextNode(part));
+          return;
+        }
+        var token = document.createElement('span');
+        token.className = 'token';
+        token.style.color = cfg.highlight;
+        values[key].split(' ').forEach(function (text, i) {
+          if (i > 0) token.appendChild(document.createTextNode(' '));
+          var word = document.createElement('span');
+          word.className = 'word';
+          Array.from(text).forEach(function (ch, n) {
+            var letter = document.createElement('span');
+            letter.className = 'letter ' + cfg.animation;
+            letter.style.animationDelay = (n * 0.1).toFixed(1) + 's';
+            letter.textContent = ch;
+            word.appendChild(letter);
+          });
+          token.appendChild(word);
+        });
+        messageEl.appendChild(token);
+      });
+    }
+
+    var queue = [];
+    var busy = false;
+
+    function next() {
+      if (busy || !queue.length) return;
+      busy = true;
+      var ev = queue.shift();
+      var cfg = ALERTS[ev.kind] || ALERTS.superchat;
+      var image = cfg.images[Math.floor(Math.random() * cfg.images.length)];
+
+      messageEl.style.fontFamily = "'" + cfg.font + "', system-ui, sans-serif";
+      messageEl.style.fontWeight = cfg.weight;
+      messageEl.style.fontSize = cfg.size + 'px';
+      messageEl.style.color = cfg.color;
+      renderMessage(cfg, { name: String(ev.name || 'Anonimnež'), amount: formatAmount(ev) });
+
+      userMessageEl.textContent = cfg.message && ev.message ? String(ev.message) : '';
+      if (cfg.message) {
+        userMessageEl.style.fontFamily = "'" + cfg.message.font + "', system-ui, sans-serif";
+        userMessageEl.style.fontWeight = cfg.message.weight;
+        userMessageEl.style.fontSize = cfg.message.size + 'px';
+        userMessageEl.style.color = cfg.message.color;
+      }
+
+      imageEl.style.setProperty('--image-scale', image[1] / 50);
+      var started = false;
+      function start() {
+        if (started) return;
+        started = true;
+        imageEl.style.backgroundImage = 'url("' + IMAGES + image[0] + '")';
+        box.className = 'show';
+        if (!muted) {
+          sound.volume = cfg.volume;
+          sound.currentTime = 0;
+          // Browsers block sound before a click; OBS browser sources do not.
+          var played = sound.play();
+          if (played && played.catch) played.catch(function () {});
+        }
+        setTimeout(function () {
+          box.className = 'hide';
+          setTimeout(function () {
+            box.className = '';
+            imageEl.style.backgroundImage = '';
+            busy = false;
+            next();
+          }, 1000);
+        }, cfg.duration);
+      }
+      // Wait for the image, but never longer than 4 s.
+      var loader = new Image();
+      loader.onload = loader.onerror = start;
+      loader.src = IMAGES + image[0];
+      setTimeout(start, 4000);
+    }
+
+    function show(ev) {
+      queue.push(ev || {});
+      next();
+    }
+
+    window.alertBox = { show: show };
+    if (window.BroadcastChannel) {
+      new BroadcastChannel('piscalka-alert').onmessage = function (e) {
+        if (e.data && e.data.type === 'alert') show(e.data);
+      };
+    }
+
+    if (q.get('name') || q.get('amount')) {
+      show({
+        kind: q.get('kind'), name: q.get('name'),
+        amount: q.get('amount'), message: q.get('message')
+      });
+    }
+
+    if (q.get('test') === '1') {
+      var samples = [
+        { kind: 'superchat', name: 'Uporna Mojca', amount: 5, message: 'Samo tako naprej!' },
+        { kind: 'sticker', name: 'Stric iz ozadja', amount: 10 },
+        { kind: 'superchat', name: 'Kaviar Levičar', amount: 20, message: 'Pozdrav iz Maribora, super oddaja.' },
+        { kind: 'superchat', name: 'Kolesar', amount: 2 }
+      ];
+      var i = 0;
+      (function loop() {
+        show(samples[i++ % samples.length]);
+        setTimeout(loop, 10000);
+      })();
+    }
+  </script>
+</body>
+</html>
