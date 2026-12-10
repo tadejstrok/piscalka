@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Opozorila: nastavitve · Piščalka</title>
+  <link rel="stylesheet" href="/fonts/selfhosted.css">
+  <style>
+    :root {
+      --ground: #dbe3ef;
+      --paper: #fffef3;
+      --ink: #141b2d;
+      --ink-soft: #3c4560;
+      --red: #ee3d26;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: 'Archivo', system-ui, sans-serif;
+      line-height: 1.45;
+    }
+    main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 2rem; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 4px; }
+    .lead { color: var(--ink-soft); margin: 0 0 24px; }
+    .card {
+      background: var(--paper);
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 4px; }
+    input[type=text], input[type=number], select {
+      width: 100%;
+      font: inherit;
+      padding: 9px 10px;
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+    .check input { width: 18px; height: 18px; accent-color: var(--red); }
+    .preview {
+      border: 2px solid var(--ink);
+      border-radius: 14px;
+      overflow: hidden;
+      /* Checkerboard so the transparent background is obvious. */
+      background:
+        repeating-conic-gradient(#2a3350 0% 25%, #1c2339 0% 50%) 0 0 / 28px 28px;
+      margin-bottom: 20px;
+    }
+    .preview iframe { display: block; width: 100%; height: 450px; border: 0; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .linkrow { display: flex; gap: 8px; }
+    .linkrow input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
+    button {
+      font: inherit; font-weight: 800;
+      background: var(--red); color: #fff;
+      border: 2px solid var(--ink); border-radius: 8px;
+      padding: 9px 18px; cursor: pointer;
+    }
+    button.plain { background: #fff; color: var(--ink); }
+    button:active { transform: translateY(1px); }
+    ol { margin: 0; padding-left: 1.2em; }
+    li { margin-bottom: 6px; }
+    code { background: rgba(20, 27, 45, 0.08); padding: 1px 5px; border-radius: 4px; }
+    .hint { color: var(--ink-soft); font-size: 0.85rem; margin: 8px 0 0; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Opozorila za stream</h1>
+  <p class="lead">Sproži testno opozorilo, kopiraj link in ga prilepi v Streamlabs kot Browser Source.</p>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label for="kind">Vrsta</label>
+        <select id="kind">
+          <option value="superchat">Super Chat</option>
+          <option value="sticker">Super Sticker</option>
+        </select>
+      </div>
+      <div>
+        <label for="amount">Znesek (EUR)</label>
+        <input type="number" id="amount" value="5" min="0" step="0.5">
+      </div>
+      <div class="full">
+        <label for="name">Ime</label>
+        <input type="text" id="name" value="Uporna Mojca">
+      </div>
+      <div class="full">
+        <label for="message">Sporočilo (samo pri Super Chatu)</label>
+        <input type="text" id="message" value="Samo tako naprej!">
+      </div>
+    </div>
+    <div class="buttons">
+      <button type="button" id="fire">Sproži testno opozorilo</button>
+      <button type="button" id="random" class="plain">Naključno opozorilo</button>
+    </div>
+    <p class="hint">Gumb sproži opozorilo v predogledu spodaj in v vseh zavihkih tega brskalnika, kjer je odprta stran z opozorili. Do Streamlabsa ne seže. Za postavljanje scene tam uporabi testni link.</p>
+  </div>
+
+  <div class="preview"><iframe id="frame" title="Predogled"></iframe></div>
+
+  <div class="card">
+    <label for="link">Link za Streamlabs</label>
+    <div class="linkrow">
+      <input type="text" id="link" readonly>
+      <button type="button" id="copy">Kopiraj</button>
+    </div>
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="test"> Testni link (sam vrti vzorčna opozorila)</label>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="mute"> Brez zvoka</label>
+    <p class="hint">Ozadje je prosojno, zato se na predogledu vidi šahovnica. Pred prenosom v živo zamenjaj testni link z navadnim.</p>
+  </div>
+
+  <div class="card">
+    <strong>Kako v Streamlabs</strong>
+    <ol style="margin-top:8px">
+      <li>V sceni klikni <code>+</code> pri Sources in izberi <code>Browser Source</code>.</li>
+      <li>V polje <code>URL</code> prilepi kopirani link.</li>
+      <li>Nastavi velikost, npr. <code>Width 800</code> in <code>Height 600</code>, enako kot pri prejšnjem Alert Boxu.</li>
+      <li>Potrdi in opozorilo premakni, kamor želiš.</li>
+    </ol>
+  </div>
+</main>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var channel = window.BroadcastChannel ? new BroadcastChannel('piscalka-alert') : null;
+
+  var SAMPLES = [
+    { kind: 'superchat', name: 'Uporna Mojca', amount: 5, message: 'Samo tako naprej!' },
+    { kind: 'sticker', name: 'Stric iz ozadja', amount: 10 },
+    { kind: 'superchat', name: 'Kaviar Levičar', amount: 20, message: 'Pozdrav iz Maribora, super oddaja.' },
+    { kind: 'superchat', name: 'Uporni Kolesar', amount: 2 },
+    { kind: 'sticker', name: 'Amorfna Gmota', amount: 50 }
+  ];
+
+  function send(alert) {
+    alert.type = 'alert';
+    alert.currency = 'EUR';
+    if (channel) channel.postMessage(alert);
+  }
+
+  $('fire').addEventListener('click', function () {
+    send({
+      kind: $('kind').value,
+      name: $('name').value.trim(),
+      amount: parseFloat($('amount').value) || 0,
+      message: $('message').value.trim()
+    });
+  });
+
+  $('random').addEventListener('click', function () {
+    var sample = SAMPLES[Math.floor(Math.random() * SAMPLES.length)];
+    send(Object.assign({}, sample));
+  });
+
+  function build() {
+    var p = new URLSearchParams();
+    if ($('test').checked) p.set('test', '1');
+    if ($('mute').checked) p.set('mute', '1');
+    var qs = p.toString();
+    $('link').value = new URL('../', location.href).href + (qs ? '?' + qs : '');
+  }
+
+  $('test').addEventListener('change', build);
+  $('mute').addEventListener('change', build);
+
+  $('copy').addEventListener('click', function () {
+    $('link').select();
+    var done = function () { $('copy').textContent = 'Kopirano!'; setTimeout(function () { $('copy').textContent = 'Kopiraj'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText($('link').value).then(done, function () { document.execCommand('copy'); done(); });
+    else { document.execCommand('copy'); done(); }
+  });
+
+  // The preview always listens for the test buttons, whatever the link options are.
+  $('frame').src = new URL('../index.html', location.href).href;
+  build();
+</script>
+</body>
+</html>
